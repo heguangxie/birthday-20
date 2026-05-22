@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>淌水而行</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #08090e;
+    color: #d8d4cf;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  .page {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* ── Map canvas ── */
+  #mapCanvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+  }
+
+  /* ── Atmospheric layers ── */
+  .atmosphere {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+
+  .atmosphere.glow {
+    background: radial-gradient(
+      ellipse 55% 45% at 52% 55%,
+      rgba(60, 100, 150, 0.07) 0%,
+      transparent 70%
+    );
+  }
+
+  .atmosphere.vignette {
+    background: radial-gradient(
+      ellipse 75% 70% at 50% 50%,
+      transparent 25%,
+      rgba(4, 4, 8, 0.75) 100%
+    );
+    z-index: 4;
+  }
+
+  .atmosphere.grain {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+    opacity: 0.025;
+    z-index: 6;
+  }
+
+  /* ── Text content ── */
+  .content {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    margin-top: -8vh;
+  }
+
+  .title-main {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-size: clamp(2.8rem, 6vw, 4.5rem);
+    letter-spacing: 0.04em;
+    color: rgba(225, 220, 210, 0.92);
+    opacity: 0;
+    animation: fadeIn 2s ease-out 0.4s forwards;
+  }
+
+  .title-dates {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: clamp(1rem, 2.2vw, 1.35rem);
+    letter-spacing: 0.12em;
+    color: rgba(180, 175, 165, 0.6);
+    margin-top: 0.8rem;
+    opacity: 0;
+    animation: fadeIn 1.8s ease-out 1.2s forwards;
+  }
+
+  .title-cn {
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 300;
+    font-size: clamp(1.15rem, 2.8vw, 1.6rem);
+    letter-spacing: 0.25em;
+    color: rgba(215, 210, 200, 0.85);
+    margin-top: 2.5rem;
+    opacity: 0;
+    animation: fadeIn 2.2s ease-out 2.0s forwards;
+  }
+
+  @keyframes fadeIn {
+    0% {
+      opacity: 0;
+      transform: translateY(12px);
+      filter: blur(2px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
+  }
+
+  /* ── Floating particles ── */
+  .particle {
+    position: absolute;
+    background: rgba(130, 170, 210, 0.25);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: drift linear infinite;
+  }
+
+  @keyframes drift {
+    0% { transform: translateY(0) translateX(0); opacity: 0; }
+    8% { opacity: 0.6; }
+    92% { opacity: 0.6; }
+    100% { transform: translateY(-100vh) translateX(var(--dx)); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <canvas id="mapCanvas"></canvas>
+  <div class="atmosphere glow"></div>
+  <div class="atmosphere vignette"></div>
+  <div class="atmosphere grain"></div>
+
+  <div id="particles"></div>
+
+  <div class="content">
+    <div class="title-main">19 years old.</div>
+    <div class="title-dates">2025. 5. 22 &nbsp;~&nbsp; 2026. 5. 22</div>
+    <div class="title-cn">淌水而行，在弱冠之年。</div>
+  </div>
+</div>
+
+<script>
+// ── Particles ──
+!function(){
+  const c = document.getElementById('particles');
+  for(let i = 0; i < 20; i++){
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const s = 1 + Math.random() * 1.5;
+    Object.assign(p.style, {
+      width: s+'px', height: s+'px',
+      left: Math.random()*100+'%',
+      bottom: -Math.random()*30+'%',
+      animationDuration: (10+Math.random()*15)+'s',
+      animationDelay: (Math.random()*10)+'s',
+    });
+    p.style.setProperty('--dx', (Math.random()*50-25)+'px');
+    c.appendChild(p);
+  }
+}();
+
+// ── World Map ──
+!function(){
+  const canvas = document.getElementById('mapCanvas');
+  const ctx = canvas.getContext('2d');
+  let W, H;
+
+  // City coordinates [lon, lat]
+  const cities = {
+    wuhan:      [114.30, 30.59],
+    moscow:     [37.62, 55.75],
+    hohhot:     [111.75, 40.84],
+    guangzhou:  [113.26, 23.13],
+  };
+
+  const routes = [
+    ['wuhan', 'moscow'],
+    ['wuhan', 'hohhot'],
+    ['wuhan', 'guangzhou'],
+  ];
+
+  function lonLatToXY(lon, lat, w, h) {
+    const mapW = w * 0.84;
+    const mapH = h * 0.72;
+    const offX = (w - mapW) / 2;
+    const offY = (h - mapH) / 2 + h * 0.06;
+    const x = offX + ((lon + 180) / 360) * mapW;
+    const latRad = lat * Math.PI / 180;
+    const mercN = Math.log(Math.tan(Math.PI / 4 + latRad / 2));
+    const y = offY + (0.5 - mercN / (2.6 * Math.PI)) * mapH * 1.8;
+    return [x, y];
+  }
+
+  // Generate landmass dots
+  function genLand() {
+    const pts = [];
+    function fill(loMin,loMax,laMin,laMax,den,fn){
+      const s=1/den;
+      for(let lo=loMin;lo<=loMax;lo+=s)for(let la=laMin;la<=laMax;la+=s){
+        if(!fn||fn(lo,la))pts.push([lo+(Math.random()-.5)*s*.5, la+(Math.random()-.5)*s*.5]);
+      }
+    }
+    // North America
+    fill(-170,-50,15,75,1.6,(lo,la)=>{
+      if(la>70&&lo<-140)return true;
+      if(la>48&&lo>-140&&lo<-55)return true;
+      if(la>25&&la<50&&lo>-130&&lo<-65)return true;
+      if(la>15&&la<33&&lo>-120&&lo<-85)return true;
+      return false;
+    });
+    // South America
+    fill(-82,-34,-56,13,1.4,(lo,la)=>{
+      const c=-60,w=22+(13-la)*.3;
+      if(la>-10)return Math.abs(lo-c)<w;
+      if(la>-25)return lo>-75&&lo<-35;
+      if(la>-40)return lo>-73&&lo<-48;
+      if(la>-55)return lo>-76&&lo<-62;
+      return false;
+    });
+    // Europe
+    fill(-12,45,35,72,1.8,(lo,la)=>{
+      if(la>55&&lo>5&&lo<32)return true;
+      if(la>43&&la<60&&lo>-10&&lo<25)return true;
+      if(la>35&&la<45&&lo>-10&&lo<30)return true;
+      if(la>50&&lo>25&&lo<45)return true;
+      return false;
+    });
+    // UK
+    fill(-11,2,50,59,2.2,()=>true);
+    // Africa
+    fill(-18,52,-36,38,1.3,(lo,la)=>{
+      if(la>20)return lo>-18&&lo<35;
+      if(la>5)return lo>-18&&lo<42;
+      if(la>-5)return lo>8&&lo<50;
+      if(la>-20)return lo>12&&lo<48;
+      if(la>-36)return lo>16&&lo<38;
+      return false;
+    });
+    // Asia
+    fill(25,150,1,75,1.3,(lo,la)=>{
+      if(la>50&&lo>25)return true;
+      if(la>12&&la<42&&lo>25&&lo<65)return true;
+      if(la>6&&la<38&&lo>65&&lo<92)return true;
+      if(la>-8&&la<28&&lo>92&&lo<142)return true;
+      if(la>18&&la<55&&lo>73&&lo<145)return true;
+      return false;
+    });
+    // Australia
+    fill(112,155,-44,-10,1.2,(lo,la)=>la>-40&&la<-12&&lo>113&&lo<154);
+    // Japan
+    fill(129,146,30,46,2.2,(lo,la)=>{
+      if(la>40&&lo>139&&lo<146)return true;
+      if(la>33&&la<42&&lo>129&&lo<141)return true;
+      if(la>30&&la<34&&lo>129&&lo<132)return true;
+      return false;
+    });
+    return pts;
+  }
+
+  const landData = genLand();
+  let dots = [];
+  let time = 0;
+
+  function resize(){
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    dots = landData.map(([lo,la])=>{
+      const [x,y] = lonLatToXY(lo,la,W,H);
+      return { x, y, a: .1+Math.random()*.3, ph: Math.random()*6.28, sp: .2+Math.random()*.6, sz: .6+Math.random()*1.2 };
+    }).filter(d => d.x>0 && d.x<W && d.y>0 && d.y<H);
+  }
+
+  function drawRoute(from, to, t) {
+    const [x1,y1] = lonLatToXY(...cities[from], W, H);
+    const [x2,y2] = lonLatToXY(...cities[to], W, H);
+
+    // Arc curve
+    const mx = (x1+x2)/2, my = (y1+y2)/2;
+    const dist = Math.hypot(x2-x1, y2-y1);
+    const bulge = dist * 0.15;
+    const angle = Math.atan2(y2-y1, x2-x1) - Math.PI/2;
+    const cx = mx + Math.cos(angle)*bulge;
+    const cy = my + Math.sin(angle)*bulge;
+
+    // Animated dash
+    const progress = Math.min(1, (t % 12) / 4);
+
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2, y2);
+    ctx.strokeStyle = 'rgba(130, 170, 220, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 6]);
+    ctx.lineDashOffset = -t * 8;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Glow line
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2, y2);
+    ctx.strokeStyle = 'rgba(100, 150, 210, 0.04)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Endpoint dots
+    [cities[from], cities[to]].forEach(([lo,la])=>{
+      const [px,py] = lonLatToXY(lo,la,W,H);
+      ctx.beginPath();
+      ctx.arc(px, py, 2.5, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(150, 190, 230, 0.5)';
+      ctx.fill();
+      // glow
+      ctx.beginPath();
+      ctx.arc(px, py, 6, 0, Math.PI*2);
+      ctx.fillStyle = 'rgba(130, 170, 220, 0.08)';
+      ctx.fill();
+    });
+  }
+
+  function draw(ts) {
+    time = ts * 0.001;
+    ctx.clearRect(0,0,W,H);
+
+    // Land dots
+    dots.forEach(d=>{
+      const flicker = Math.sin(time*d.sp+d.ph)*.15+.85;
+      const alpha = d.a * flicker;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.sz, 0, Math.PI*2);
+      ctx.fillStyle = `rgba(120,160,200,${alpha})`;
+      ctx.fill();
+      if(d.a > .28){
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.sz*2.5, 0, Math.PI*2);
+        ctx.fillStyle = `rgba(110,150,195,${alpha*.1})`;
+        ctx.fill();
+      }
+    });
+
+    // Routes
+    routes.forEach(([a,b]) => drawRoute(a, b, time));
+
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(draw);
+}();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>淌水而行 — 散文</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background: #08090e;
+    color: #d8d4cf;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── 背景氛围层 ── */
+  .bg-layers {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .bg-layers .vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(
+      ellipse 70% 60% at 50% 50%,
+      transparent 20%,
+      rgba(4, 4, 8, 0.6) 100%
+    );
+  }
+  .bg-layers .grain {
+    position: absolute;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+    opacity: 0.02;
+  }
+
+  /* ── 文章主体 ── */
+  .essay {
+    position: relative;
+    z-index: 1;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 12vh 1.5rem 10vh;
+  }
+
+  /* ── 标题区 ── */
+  .essay-header {
+    text-align: center;
+    margin-bottom: 6rem;
+    opacity: 0;
+    animation: fadeUp 2s ease-out 0.3s forwards;
+  }
+  .essay-header h1 {
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 300;
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    letter-spacing: 0.2em;
+    color: rgba(215, 210, 200, 0.9);
+    margin-bottom: 1rem;
+  }
+  .essay-header .subtitle {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: 0.95rem;
+    letter-spacing: 0.1em;
+    color: rgba(160, 155, 145, 0.5);
+  }
+  .essay-header .divider {
+    display: block;
+    width: 40px;
+    height: 1px;
+    background: rgba(130, 170, 210, 0.2);
+    margin: 1.5rem auto 0;
+  }
+
+  /* ── 正文段落 ── */
+  .essay p {
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 300;
+    font-size: clamp(0.95rem, 2.2vw, 1.05rem);
+    line-height: 2;
+    color: rgba(210, 205, 195, 0.82);
+    text-indent: 2em;
+    margin-bottom: 1.6rem;
+    opacity: 0;
+    animation: fadeUp 1.5s ease-out forwards;
+    animation-play-state: paused;
+  }
+  .essay p.visible {
+    animation-play-state: running;
+  }
+
+  /* ── 段落间分隔 ── */
+  .section-break {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    margin: 3.5rem 0;
+    opacity: 0;
+    animation: fadeUp 1.5s ease-out forwards;
+    animation-play-state: paused;
+  }
+  .section-break.visible { animation-play-state: running; }
+  .section-break::before,
+  .section-break::after {
+    content: '';
+    width: 30px;
+    height: 1px;
+    background: rgba(130, 170, 210, 0.15);
+  }
+  .section-break .dot {
+    width: 3px; height: 3px;
+    border-radius: 50%;
+    background: rgba(130, 170, 210, 0.3);
+  }
+
+  /* ── T.S. Eliot 引用 ── */
+  .epigraph {
+    text-align: center;
+    margin: 3rem 0;
+    padding: 2rem 0;
+    opacity: 0;
+    animation: fadeUp 1.5s ease-out forwards;
+    animation-play-state: paused;
+  }
+  .epigraph.visible { animation-play-state: running; }
+  .epigraph .line {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 400;
+    font-style: italic;
+    font-size: clamp(1rem, 2.5vw, 1.2rem);
+    line-height: 2;
+    color: rgba(170, 195, 220, 0.65);
+    letter-spacing: 0.03em;
+  }
+
+  /* ── 屈原引 ── */
+  .coda-line {
+    text-align: center;
+    text-indent: 0 !important;
+    font-style: normal;
+    color: rgba(180, 175, 165, 0.6) !important;
+    margin: 2rem 0 3rem !important;
+    letter-spacing: 0.1em;
+  }
+
+  /* ── 手写图片 ── */
+  .handwriting {
+    display: block;
+    margin: 3.5rem auto;
+    max-width: 85%;
+    opacity: 0;
+    animation: fadeUp 2s ease-out forwards;
+    animation-play-state: paused;
+    border-radius: 2px;
+  }
+  .handwriting.visible { animation-play-state: running; }
+
+  .handwriting-vertical {
+    max-width: 560px;
+    margin: 3rem auto;
+  }
+
+  .handwriting-horizon {
+    max-width: 520px;
+  }
+
+  /* ── 结尾 ── */
+  .ending {
+    text-align: center;
+    margin-top: 5rem;
+    margin-bottom: 2rem;
+    opacity: 0;
+    animation: fadeUp 2s ease-out forwards;
+    animation-play-state: paused;
+  }
+  .ending.visible { animation-play-state: running; }
+  .ending p {
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 400;
+    font-size: clamp(1.2rem, 3vw, 1.5rem);
+    letter-spacing: 0.2em;
+    color: rgba(215, 210, 200, 0.88);
+    text-indent: 0;
+    opacity: 1;
+    animation: none;
+    line-height: 1.8;
+  }
+
+  /* ── 导航 ── */
+  .nav-top {
+    position: fixed;
+    top: 2rem;
+    left: 2rem;
+    z-index: 20;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    opacity: 0.4;
+    transition: opacity 0.3s;
+  }
+  .nav-top:hover { opacity: 0.8; }
+  .nav-top svg {
+    width: 14px; height: 14px;
+    stroke: rgba(160, 190, 220, 0.6);
+    fill: none;
+    stroke-width: 1.5;
+  }
+  .nav-top span {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    color: rgba(160, 190, 220, 0.6);
+  }
+
+  .nav-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+    margin: 6rem auto 4rem;
+    opacity: 0;
+    animation: fadeUp 2s ease-out forwards;
+    animation-play-state: paused;
+  }
+  .nav-bottom.visible { animation-play-state: running; }
+  .nav-bottom a {
+    text-decoration: none;
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 300;
+    font-size: 0.85rem;
+    letter-spacing: 0.12em;
+    color: rgba(180,190,210,0.45);
+    transition: color 0.3s;
+  }
+  .nav-bottom a:hover { color: rgba(200,185,160,0.9); }
+  .nav-bottom .sep {
+    width: 1px; height: 16px;
+    background: rgba(150,170,200,0.15);
+  }
+
+  @keyframes fadeUp {
+    0% {
+      opacity: 0;
+      transform: translateY(20px);
+      filter: blur(2px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
+  }
+
+  @keyframes arrowBob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(5px); }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-layers">
+  <div class="vignette"></div>
+  <div class="grain"></div>
+</div>
+
+<a class="nav-top" href="index.html">
+  <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+  <span>HOME</span>
+</a>
+
+<article class="essay">
+
+  <div class="essay-header">
+    <h1>淌水而行</h1>
+    <div class="subtitle">2025. 5. 22 &mdash; 2026. 5. 22</div>
+    <span class="divider"></span>
+  </div>
+
+  <p>19岁的生日下了一场暴雨，而从2025年5月到2026年6月，则是弥散的潮湿。</p>
+
+  <div class="section-break"><div class="dot"></div></div>
+
+  <p>最近老是梦到被抓回高中，我不知道为什么14-17岁这样理应是花开一样的三年，对我来说宛如风干的褐色的血迹。时间并非线性，而是一个一个周考的循环。这一次考了前二十，可以获得暂时的安宁，不必担心挨打；下一次数学或英语没有考好，便随时可能被衣架、钓鱼竿、皮带或是任何趁手的东西"教育"一番。</p>
+
+  <p>我至今记得就在高考前的两天——高考是周三，在周一，我上着历史自习的时候，忽然被我妈叫出去，说要和我"谈心"。然而最终却在操场的草坪上，当着正在上体育课的班级的面，扇了我几巴掌。</p>
+
+  <p>没考好会挨打尚且是个函数，可就连进门的时候没有把鞋子摆整齐，也会挨打。如同过于活跃的地壳，你永远不知道平静的地面什么时候会地崩山摧，变成滚烫的岩浆。</p>
+
+  <p>白天在学校，就算在走廊上讲话也会被她的同事看到，获得"有这十分钟为什么不去做数学题"的罪名；晚上回教工宿舍，就是和她共处一室，晚上睡觉也不许关门，要随时接受"审查。"</p>
+
+  <p>于是唯一的自由只有中午。可是我的房间只有几平米，正对着床头的摄像头可以将一切一览无余。想要看书的话，只好侧过身去，用被子遮住身体。偶尔回来晚了，摄像头的扬声器就会发出她的怒吼——你怎么回来这么晚！又干什么去了？午自习又睡觉是吧？</p>
+
+  <p>宿舍里的灯光是冷白色的，教室里的灯带也是冷白色的，墙是惨白的，床是金属的刷了白色的漆。干瘪的白，单调的白——一个没有黑暗的地方。</p>
+
+  <p>可是我得到了什么呢？我高二的期末就是30多名，高考也是30多名。从功利意义上，我一无所获，除了痛苦与大学的梦魇。</p>
+
+  <div class="section-break"><div class="dot"></div></div>
+
+  <p>妈妈，作为一个有20多年教学经验的老师，带了那么多届学生，您难道不清楚我们学校的高考成绩吗？为什么从高一开始就恐吓我"三十多名也去不了武大"，为什么我质疑清北的意义的时候要夸张为"你以后每个月拿不到2000元"？为什么要把你的执念转化为我的恐惧与痛苦？为什么从不停下来问问我到底想要什么？</p>
+
+  <p>与我朝夕相处十七年之久，您目之所及也只有心中那个纯洁的、完美的、乖顺的、最好考进清北再进入体制内再找个好人嫁了的幻影吗？</p>
+
+  <p>我的高中三年就这样失去了，可为什么送我来武大的时候还要骂我？为什么拿到录取通知书的时候要唉声叹气？为什么我说我最近过得很开心的时候要打断我，质问我"开心有什么用？你到底能不能保研？"为什么每次我取得什么成绩，第一反应不是恭喜而是"你现在能做到高中为什么不能"？</p>
+
+  <p>开心是罪过吗？满足是罪过吗？设置一个虚妄的议程，圈定一条狭窄的道路，然后鞭笞我一刻不停地冲刺。</p>
+
+  <div class="epigraph">
+    <div class="line">If there were water we should stop and drink</div>
+    <div class="line">Amongst the rock one cannot stop or think</div>
+  </div>
+
+  <p class="coda-line">此恨绵绵，长太息以掩涕兮。</p>
+
+  <div class="section-break"><div class="dot"></div></div>
+
+  <p>时间如同流水穿过我的身体。忒修斯之船的木板不知更新了多少轮。前两天我泡在图书馆里，跑着代码等结果的间隙，翻着韩炳哲的书。空调的风温度正好，宽敞的桌子旁边是窗，窗外是苍翠的树。晚上开始下暴雨，我踩着水回家。鞋子浸透了，书包也湿了，可我却觉得，这已经是极好的生活了。</p>
+
+  <p>不是吗？不再有谁的身影可以挡住我的阳光。不会有人因为我读书而骂我了，不会有人翻出我抄着杰斐逊的小本子，然后砸过来问我"自由有什么用"。其实我所求也无多，无非一张可以读写的书桌，一台可以联网的电脑，不再被切成40分钟的小块的时间，有人能理解我的想法，有三两好友可以出门同游。</p>
+
+  <p>能回望过去而不失悔，能展望未来而不焦躁。能有流动而非凝固的时间，让我在时间的河水里做飘摇的水草。狂舞的砂砾会在我身上雕琢出什么样的痕迹？六月的风息究竟携我去哪一片海洋？未知的迷雾湿润我的肌肤，水汽模糊了我的视野。</p>
+
+  <div class="ending">
+    <p>淌水而行吧，在弱冠之年。</p>
+  </div>
+
+  <nav class="nav-bottom">
+    <a href="books.html">书</a>
+    <div class="sep"></div>
+    <a href="places.html">地方</a>
+    <div class="sep"></div>
+    <a href="skills.html">技能</a>
+  </nav>
+
+</article>
+
+<script>
+// 滚动渐显：段落、图片、分隔符进入视口时触发动画
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.classList.add('visible');
+      observer.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
+
+document.querySelectorAll('.essay p, .handwriting, .section-break, .epigraph, .ending, .nav-bottom')
+  .forEach(el => observer.observe(el));
+</script>
+
+</body>
+</html>

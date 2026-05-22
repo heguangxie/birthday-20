@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>淌水而行 — 书</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    background: #08090e;
+    color: #d8d4cf;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── 背景 ── */
+  .bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+  .bg .vignette {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 70% 60% at 50% 50%, transparent 20%, rgba(4,4,8,0.6) 100%);
+  }
+  .bg .grain {
+    position: absolute; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+    opacity: 0.02;
+  }
+
+  /* ── 导航 ── */
+  .nav-top {
+    position: fixed; top: 2rem; left: 2rem; z-index: 20;
+    text-decoration: none; display: flex; align-items: center; gap: 0.5rem;
+    opacity: 0.4; transition: opacity 0.3s;
+  }
+  .nav-top:hover { opacity: 0.8; }
+  .nav-top svg { width: 14px; height: 14px; stroke: rgba(160,190,220,0.6); fill: none; stroke-width: 1.5; }
+  .nav-top span { font-family: 'Cormorant Garamond', serif; font-size: 0.75rem; letter-spacing: 0.12em; color: rgba(160,190,220,0.6); }
+
+  /* ── 主体 ── */
+  .books {
+    position: relative; z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 10vh 1.5rem 8vh;
+  }
+
+  /* ── 页头 ── */
+  .header {
+    text-align: center;
+    margin-bottom: 5rem;
+    opacity: 0; animation: fadeUp 2s ease-out 0.3s forwards;
+  }
+  .header h1 {
+    font-family: 'Noto Serif SC', serif; font-weight: 300;
+    font-size: clamp(1.4rem, 3.5vw, 1.9rem);
+    letter-spacing: 0.2em;
+    color: rgba(215,210,200,0.9);
+    margin-bottom: 0.6rem;
+  }
+  .header .count {
+    font-family: 'Cormorant Garamond', serif; font-weight: 300;
+    font-style: italic; font-size: 0.95rem; letter-spacing: 0.08em;
+    color: rgba(160,155,145,0.45);
+  }
+  .header .divider {
+    display: block; width: 40px; height: 1px;
+    background: rgba(130,170,210,0.2);
+    margin: 1.2rem auto 0;
+  }
+
+  /* ── 时间轴线 ── */
+  .timeline {
+    position: relative;
+    padding-left: 2rem;
+  }
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 3px; top: 0; bottom: 0;
+    width: 1px;
+    background: linear-gradient(to bottom,
+      transparent,
+      rgba(100,160,220,0.15) 5%,
+      rgba(100,160,220,0.15) 95%,
+      transparent
+    );
+  }
+
+  /* ── 书条目 ── */
+  .book {
+    position: relative;
+    margin-bottom: 3rem;
+    opacity: 0;
+    animation: fadeUp 1.5s ease-out forwards;
+    animation-play-state: paused;
+  }
+  .book.visible { animation-play-state: running; }
+
+  /* 时间轴上的圆点 */
+  .book::before {
+    content: '';
+    position: absolute;
+    left: -2rem;
+    top: 0.6rem;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: rgba(130,175,220,0.5);
+    box-shadow: 0 0 6px rgba(100,160,230,0.3);
+  }
+
+  .book-title {
+    font-family: 'Noto Serif SC', serif; font-weight: 400;
+    font-size: 1.1rem;
+    color: rgba(220,215,205,0.92);
+    letter-spacing: 0.05em;
+    margin-bottom: 0.3rem;
+  }
+  .book-title .original {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 400; font-style: italic;
+    font-size: 0.85rem;
+    color: rgba(170,165,155,0.45);
+    margin-left: 0.5rem;
+  }
+
+  .book-meta {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 0.8rem;
+    color: rgba(150,165,185,0.5);
+    letter-spacing: 0.04em;
+    margin-bottom: 0.6rem;
+  }
+
+  .book-comment {
+    font-family: 'Noto Serif SC', serif; font-weight: 300;
+    font-size: 0.92rem;
+    line-height: 1.8;
+    color: rgba(195,190,180,0.78);
+    padding-left: 0.8rem;
+    border-left: 2px solid rgba(130,170,210,0.12);
+  }
+
+  /* ── 底部导航 ── */
+  .nav-bottom {
+    display: flex; align-items: center; justify-content: center;
+    gap: 1.5rem;
+    margin: 5rem auto 3rem;
+    opacity: 0; animation: fadeUp 1.5s ease-out forwards;
+    animation-play-state: paused;
+  }
+  .nav-bottom.visible { animation-play-state: running; }
+  .nav-bottom a {
+    text-decoration: none; font-family: 'Noto Serif SC', serif;
+    font-weight: 300; font-size: 0.85rem; letter-spacing: 0.12em;
+    color: rgba(180,190,210,0.45); transition: color 0.3s;
+  }
+  .nav-bottom a:hover { color: rgba(200,185,160,0.9); }
+  .nav-bottom .sep { width: 1px; height: 16px; background: rgba(150,170,200,0.15); }
+
+  @keyframes fadeUp {
+    0% { opacity: 0; transform: translateY(20px); }
+    100% { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg"><div class="vignette"></div><div class="grain"></div></div>
+
+<a class="nav-top" href="index.html">
+  <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+  <span>HOME</span>
+</a>
+
+<main class="books">
+
+  <div class="header">
+    <h1>书</h1>
+    <div class="count">15 books, one year</div>
+    <span class="divider"></span>
+  </div>
+
+  <div class="timeline">
+
+    <div class="book">
+      <div class="book-title">信息简史 <span class="original">The Information</span></div>
+      <div class="book-meta">James Gleick · 高博 译</div>
+      <div class="book-comment">从长城的烽火，到万维网，从香农到transformer，知识的本质是预料之外之物。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">离散数学</div>
+      <div class="book-meta">左孝凌、李为鑑、刘永才</div>
+      <div class="book-comment">闲得无聊读的。数理逻辑和图论很好玩。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">就业、利息和货币通论（导读）<span class="original">The General Theory</span></div>
+      <div class="book-meta">Keynes 原著 · 高鸿业 导读</div>
+      <div class="book-comment">凯恩斯其实只是在和别人打辩论，但动物精神一章很有道理。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">气候文明史 <span class="original">改变世界的8万年气候变迁</span></div>
+      <div class="book-meta">田家康</div>
+      <div class="book-comment">干旱侵袭了美索不达米亚王朝，月神的文明衰亡于寒旱。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">中国历朝气候变化</div>
+      <div class="book-meta">葛全胜 主编</div>
+      <div class="book-comment">蝗灾、水患改变了明帝国，人们谈论历史时往往只集中于帝王将相，却忽略了南极的冰川与针叶林南界。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">心理咨询与治疗经典案例 <span class="original">Case Approach to Counseling and Psychotherapy</span></div>
+      <div class="book-meta">Gerald Corey</div>
+      <div class="book-comment">罗杰斯的爹妈看来也不咋样。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">心理类型 <span class="original">Psychologische Typen</span></div>
+      <div class="book-meta">Carl Gustav Jung · 吴康 译</div>
+      <div class="book-comment">基督教确实给人们提供了一个完美的原型，有人为此放弃欲望，有人为此放弃理智。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">梦的解析 <span class="original">Die Traumdeutung</span></div>
+      <div class="book-meta">Sigmund Freud · 方厚升 译（德文无删节直译）</div>
+      <div class="book-comment">弗洛伊德觉得人还是一个锅炉，能量论，物理渗入心理学了。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">性学三论 <span class="original">Drei Abhandlungen zur Sexualtheorie</span></div>
+      <div class="book-meta">Sigmund Freud</div>
+      <div class="book-comment">怎么能有人把胡扯变得如此理论化。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">不原谅也没关系 <span class="original">Complex PTSD: From Surviving to Thriving</span></div>
+      <div class="book-meta">Pete Walker</div>
+      <div class="book-comment">"创伤不是我的错，但复原确实是我的责任。"</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">被讨厌的勇气 <span class="original">嫌われる勇気</span></div>
+      <div class="book-meta">岸見一郎、古賀史健</div>
+      <div class="book-comment">人首先是能动的，而且人需要意义，又因为意义指向他者，所以换个他者就可以了。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">老子（道德经）</div>
+      <div class="book-meta"></div>
+      <div class="book-comment">涣兮若凌释。以及流行的金句混杂了很多看起来就不是老子的伪托之作。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">倦怠社会 <span class="original">Müdigkeitsgesellschaft</span></div>
+      <div class="book-meta">Byung-Chul Han（韩炳哲）</div>
+      <div class="book-comment">以前是别人规训你，现在是自己push自己。我们与他者的边界模糊了，力比多无处可去，于是转向自身。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">人类的四分之一 <span class="original">马尔萨斯的神话与中国的现实</span></div>
+      <div class="book-meta">James Z. Lee（李中清）、王丰</div>
+      <div class="book-comment">逻辑很好，但文中对"男性娶不到老婆"的同情甚至胜过"女婴被溺死"，我有点不舒服。</div>
+    </div>
+
+    <div class="book">
+      <div class="book-title">破碎的生活 <span class="original">Broken Lives</span></div>
+      <div class="book-meta">Konrad H. Jarausch（康拉德·H·雅劳施）</div>
+      <div class="book-comment">青年在分离-个体化的过程总会借助另一个权威体系，但要警惕进入新的牢笼。</div>
+    </div>
+
+  </div>
+
+  <nav class="nav-bottom">
+    <a href="essay.html">散文</a>
+    <div class="sep"></div>
+    <a href="places.html">地方</a>
+    <div class="sep"></div>
+    <a href="skills.html">技能</a>
+  </nav>
+
+</main>
+
+<script>
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(e => {
+    if (e.isIntersecting) { e.target.classList.add('visible'); observer.unobserve(e.target); }
+  });
+}, { threshold: 0.15, rootMargin: '0px 0px -30px 0px' });
+
+document.querySelectorAll('.book, .nav-bottom').forEach(el => observer.observe(el));
+</script>
+
+</body>
+</html>

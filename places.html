@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>淌水而行 — 地方</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #08090e;
+    color: #d8d4cf;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  .page { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  .atmo { position: absolute; inset: 0; pointer-events: none; }
+  .atmo.vignette {
+    background: radial-gradient(ellipse 80% 75% at 50% 50%, transparent 20%, rgba(4,4,8,0.7) 100%);
+    z-index: 2;
+  }
+  .atmo.grain {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+    opacity: 0.02; z-index: 3;
+  }
+
+  /* ── 统计栏 ── */
+  .stats-bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: flex-start; gap: 2.5rem;
+    padding: 1.2rem 2rem 1.2rem 5rem;
+    background: linear-gradient(to bottom, rgba(8,9,14,0.85) 0%, transparent 100%);
+    opacity: 0; animation: fadeIn 1.5s ease-out 0.5s forwards;
+  }
+  .stat { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; }
+  .stat .value {
+    font-family: 'Cormorant Garamond', serif; font-weight: 400;
+    font-size: 1.6rem; color: rgba(200,215,235,0.9);
+  }
+  .stat .label {
+    font-family: 'Noto Serif SC', serif; font-weight: 300;
+    font-size: 0.8rem; color: rgba(170,190,215,0.65); letter-spacing: 0.15em;
+  }
+  .stat-sep { width: 1px; height: 28px; background: rgba(130,170,210,0.12); }
+
+  .page-title {
+    position: fixed; top: 4.5rem; left: 5rem; transform: none;
+    z-index: 20; font-family: 'Noto Serif SC', serif; font-weight: 300;
+    font-size: 0.8rem; letter-spacing: 0.3em; color: rgba(180,175,165,0.4);
+    opacity: 0; animation: fadeIn 1.5s ease-out 1s forwards;
+  }
+
+  /* ── 视图切换按钮 ── */
+  .view-toggle {
+    position: fixed; top: 1.2rem; right: 1.5rem; z-index: 25;
+    background: rgba(60,100,160,0.12);
+    border: 1px solid rgba(100,160,220,0.2);
+    border-radius: 4px;
+    padding: 0.5rem 1rem;
+    cursor: pointer;
+    font-family: 'Noto Serif SC', serif; font-weight: 300;
+    font-size: 0.8rem; letter-spacing: 0.12em;
+    color: rgba(160,195,230,0.7);
+    transition: all 0.3s;
+    opacity: 0; animation: fadeIn 1.5s ease-out 1s forwards;
+  }
+  .view-toggle:hover {
+    background: rgba(60,100,160,0.2);
+    border-color: rgba(100,160,220,0.4);
+    color: rgba(190,215,240,0.9);
+  }
+
+  /* ── 导航 ── */
+  .nav-left {
+    position: fixed; top: 1.2rem; left: 1.5rem; z-index: 25;
+    text-decoration: none; display: flex; align-items: center; gap: 0.4rem;
+    opacity: 0.4; transition: opacity 0.3s;
+  }
+  .nav-left:hover { opacity: 0.8; }
+  .nav-left svg { width: 14px; height: 14px; stroke: rgba(160,190,220,0.6); fill: none; stroke-width: 1.5; }
+  .nav-left span { font-family: 'Cormorant Garamond', serif; font-size: 0.7rem; letter-spacing: 0.1em; color: rgba(160,190,220,0.6); }
+
+  .nav-bottom {
+    position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%);
+    z-index: 20; display: flex; align-items: center; gap: 1.5rem;
+    opacity: 0; animation: fadeIn 1.5s ease-out 1.5s forwards;
+  }
+  .nav-bottom a {
+    text-decoration: none; font-family: 'Noto Serif SC', serif; font-weight: 300;
+    font-size: 0.85rem; letter-spacing: 0.12em; color: rgba(180,190,210,0.45);
+    transition: color 0.3s;
+  }
+  .nav-bottom a:hover { color: rgba(200,185,160,0.9); }
+  .nav-bottom .sep { width: 1px; height: 16px; background: rgba(150,170,200,0.15); }
+
+  #loadHint {
+    position: fixed; bottom: 50%; left: 50%; transform: translate(-50%,50%);
+    font-family: 'Cormorant Garamond', serif; font-size: 0.9rem;
+    color: rgba(130,170,210,0.4); z-index: 30; transition: opacity 1s;
+  }
+
+  @keyframes fadeIn {
+    0% { opacity: 0; transform: translateY(8px); filter: blur(2px); }
+    100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <canvas id="map"></canvas>
+  <div class="atmo vignette"></div>
+  <div class="atmo grain"></div>
+
+  <div class="stats-bar">
+    <div class="stat"><span class="value">23</span><span class="label">城市</span></div>
+    <div class="stat-sep"></div>
+    <div class="stat"><span class="value">2</span><span class="label">国家</span></div>
+    <div class="stat-sep"></div>
+    <div class="stat"><span class="value">7</span><span class="label">旅程</span></div>
+    <div class="stat-sep"></div>
+    <div class="stat"><span class="value" id="statKm">—</span><span class="label">公里</span></div>
+  </div>
+
+  <div class="page-title">19岁走过的地方</div>
+
+  <button class="view-toggle" id="viewBtn">切换世界</button>
+
+  <a class="nav-left" href="index.html">
+    <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+    <span>HOME</span>
+  </a>
+
+  <nav class="nav-bottom">
+    <a href="essay.html">散文</a>
+    <div class="sep"></div>
+    <a href="books.html">书</a>
+    <div class="sep"></div>
+    <a href="skills.html">技能</a>
+  </nav>
+</div>
+
+<div id="loadHint">loading map...</div>
+
+<script>
+const canvas = document.getElementById('map');
+const ctx = canvas.getContext('2d');
+const hint = document.getElementById('loadHint');
+const viewBtn = document.getElementById('viewBtn');
+let W, H, time = 0;
+
+// ── 城市数据 ──
+const cities = {
+  wuhan:[114.30,30.59], taiyuan:[112.55,37.87], lanzhou:[103.83,36.06],
+  xining:[101.77,36.62], zhangye:[100.45,38.93], wuwei:[102.64,37.93],
+  dunhuang:[94.66,40.14], zhengzhou:[113.65,34.76], datong:[113.30,40.09],
+  moscow:[37.62,55.75], spb:[30.32,59.93], chongqing:[106.55,29.56],
+  fuzhou:[119.30,26.08], quanzhou:[118.68,24.87], xiamen:[118.09,24.48],
+  chaozhou:[116.62,23.66], shantou:[116.68,23.35], guangzhou:[113.26,23.13],
+  shenzhen:[114.06,22.54], hongkong:[114.17,22.32], yinchuan:[106.27,38.47],
+  hohhot:[111.75,40.84], ulanqab:[113.13,41.00],
+};
+const cityLabels = {
+  wuhan:'武汉', taiyuan:'太原', lanzhou:'兰州', xining:'西宁',
+  zhangye:'张掖', wuwei:'武威', dunhuang:'敦煌', zhengzhou:'郑州',
+  datong:'大同', moscow:'莫斯科', spb:'圣彼得堡', chongqing:'重庆',
+  fuzhou:'福州', quanzhou:'泉州', xiamen:'厦门', chaozhou:'潮州',
+  shantou:'汕头', guangzhou:'广州', shenzhen:'深圳', hongkong:'香港',
+  yinchuan:'银川', hohhot:'呼和浩特', ulanqab:'乌兰察布',
+};
+
+const trips = [
+  { cities:['wuhan','taiyuan'], color:[220,170,100] },
+  { cities:['wuhan','lanzhou','xining','zhangye','wuwei','dunhuang'], color:[210,160,90] },
+  { cities:['wuhan','zhengzhou','datong','moscow','spb'], color:[130,180,230] },
+  { cities:['wuhan','chongqing'], color:[170,150,200] },
+  { cities:['wuhan','fuzhou','quanzhou','xiamen','chaozhou','shantou','guangzhou'], color:[150,200,170] },
+  { cities:['guangzhou','shenzhen','hongkong'], color:[150,200,170] },
+  { cities:['wuhan','yinchuan','hohhot','ulanqab'], color:[200,180,140] },
+];
+
+// ── 里程计算 ──
+function haversine(lo1,la1,lo2,la2){
+  const R=6371, dLa=(la2-la1)*Math.PI/180, dLo=(lo2-lo1)*Math.PI/180;
+  const a=Math.sin(dLa/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(dLo/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+let totalKm=0;
+trips.forEach(t=>{for(let i=0;i<t.cities.length-1;i++){
+  const[a,b]=[cities[t.cities[i]],cities[t.cities[i+1]]];totalKm+=haversine(a[0],a[1],b[0],b[1]);}});
+document.getElementById('statKm').textContent=Math.round(totalKm).toLocaleString();
+
+// ── 两个视图 ──
+const VIEWS = {
+  china: { cx: 107, cy: 32, scale: null },   // scale 动态算
+  world: { cx: 72,  cy: 45, scale: null },
+};
+function calcScales() {
+  VIEWS.china.scale = W / 42;   // 42°经度跨度填满屏宽
+  VIEWS.world.scale = W / 145;  // 145°经度跨度
+}
+
+let currentView = 'china';
+// 动画插值用的当前值
+let vCx, vCy, vScale;
+let targetCx, targetCy, targetScale;
+
+function setView(name, instant) {
+  const v = VIEWS[name];
+  targetCx = v.cx; targetCy = v.cy; targetScale = v.scale;
+  if (instant) { vCx = targetCx; vCy = targetCy; vScale = targetScale; }
+  currentView = name;
+  viewBtn.textContent = name === 'china' ? '切换世界' : '切换中国';
+}
+
+viewBtn.addEventListener('click', () => {
+  setView(currentView === 'china' ? 'world' : 'china');
+});
+
+// ── Mercator 投影 ──
+function mercY(lat) {
+  return Math.log(Math.tan(Math.PI/4 + lat*Math.PI/360)) * 180 / Math.PI;
+}
+
+function project(lon, lat) {
+  const px = W/2 + (lon - vCx) * vScale;
+  const py = H/2 - (mercY(lat) - mercY(vCy)) * vScale;
+  return [px, py];
+}
+
+// ── 地图数据 ──
+let geoFeatures = null;
+(async()=>{
+  try {
+    const resp = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+    const topo = await resp.json();
+    const arcs=topo.arcs, tf=topo.transform;
+    const decoded = arcs.map(arc=>{let x=0,y=0;return arc.map(([dx,dy])=>{x+=dx;y+=dy;return[x*tf.scale[0]+tf.translate[0],y*tf.scale[1]+tf.translate[1]];});});
+    function ring(ids){const c=[];ids.forEach(i=>{let a=i>=0?decoded[i].slice():decoded[~i].slice().reverse();if(c.length)a=a.slice(1);c.push(...a);});return c;}
+    function geom(g){
+      if(g.type==='Polygon')return{type:'Polygon',coords:g.arcs.map(ring)};
+      if(g.type==='MultiPolygon')return{type:'MultiPolygon',coords:g.arcs.map(p=>p.map(ring))};
+      return null;
+    }
+    geoFeatures=topo.objects.countries.geometries.map(geom).filter(Boolean);
+    hint.style.opacity='0'; setTimeout(()=>hint.remove(),1000);
+  }catch(e){hint.textContent='map unavailable';}
+})();
+
+function resize(){
+  W=canvas.width=innerWidth; H=canvas.height=innerHeight;
+  calcScales();
+  setView(currentView, true);
+}
+
+// ── 绘制 ──
+function drawRing(r){
+  if(r.length<2)return;
+  const[sx,sy]=project(r[0][0],r[0][1]);ctx.moveTo(sx,sy);
+  for(let i=1;i<r.length;i++){const[px,py]=project(r[i][0],r[i][1]);ctx.lineTo(px,py);}
+  ctx.closePath();
+}
+
+function drawMap(t){
+  if(!geoFeatures)return;
+  const pulse=0.9+Math.sin(t*0.3)*0.1;
+
+  // 第0层：陆地填色（区分海陆）
+  ctx.save(); ctx.beginPath();
+  geoFeatures.forEach(g=>{
+    if(g.type==='Polygon')g.coords.forEach(drawRing);
+    else g.coords.forEach(p=>p.forEach(drawRing));
+  });
+  ctx.fillStyle='rgba(18,25,40,0.6)';
+  ctx.fill(); ctx.restore();
+
+  // 第1层：宽辉光边界
+  ctx.save(); ctx.beginPath();
+  geoFeatures.forEach(g=>{
+    if(g.type==='Polygon')g.coords.forEach(drawRing);
+    else g.coords.forEach(p=>p.forEach(drawRing));
+  });
+  ctx.strokeStyle=`rgba(50,120,200,${0.18*pulse})`;
+  ctx.lineWidth=3; ctx.shadowColor='rgba(70,150,230,0.6)'; ctx.shadowBlur=10;
+  ctx.stroke(); ctx.restore();
+
+  // 第2层：清晰边界线
+  ctx.save(); ctx.beginPath();
+  geoFeatures.forEach(g=>{
+    if(g.type==='Polygon')g.coords.forEach(drawRing);
+    else g.coords.forEach(p=>p.forEach(drawRing));
+  });
+  ctx.strokeStyle=`rgba(90,165,235,${0.45*pulse})`;
+  ctx.lineWidth=0.8; ctx.stroke(); ctx.restore();
+}
+
+function drawRoute(c1,c2,t,color){
+  const[x1,y1]=project(...cities[c1]),[x2,y2]=project(...cities[c2]);
+  const mx=(x1+x2)/2,my=(y1+y2)/2;
+  const dist=Math.hypot(x2-x1,y2-y1);
+  const bulge=Math.min(dist*0.18,80);
+  const ang=Math.atan2(y2-y1,x2-x1)-Math.PI/2;
+  const cx=mx+Math.cos(ang)*bulge, cy=my+Math.sin(ang)*bulge;
+  const[r,g,b]=color;
+
+  // 宽辉光底
+  ctx.save(); ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo(cx,cy,x2,y2);
+  ctx.strokeStyle=`rgba(${r},${g},${b},0.1)`;
+  ctx.lineWidth=6; ctx.shadowColor=`rgba(${r},${g},${b},0.3)`; ctx.shadowBlur=12;
+  ctx.stroke(); ctx.restore();
+
+  // 实线航路
+  ctx.save(); ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo(cx,cy,x2,y2);
+  ctx.strokeStyle=`rgba(${r},${g},${b},0.55)`;
+  ctx.lineWidth=1.5; ctx.stroke(); ctx.restore();
+
+  // 流动虚线
+  ctx.save(); ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo(cx,cy,x2,y2);
+  ctx.strokeStyle=`rgba(${r},${g},${b},0.8)`;
+  ctx.lineWidth=1; ctx.setLineDash([2,8]); ctx.lineDashOffset=-t*10;
+  ctx.stroke(); ctx.restore();
+}
+
+function drawCity(name,t){
+  const[lo,la]=cities[name],[px,py]=project(lo,la);
+  const home=name==='wuhan';
+  if(px<-50||px>W+50||py<-50||py>H+50) return;
+
+  // 外圈辉光
+  ctx.save();
+  ctx.beginPath(); ctx.arc(px,py,home?14:8,0,Math.PI*2);
+  ctx.fillStyle=home?'rgba(220,170,90,0.12)':'rgba(80,160,230,0.1)';
+  ctx.shadowColor=home?'rgba(220,170,90,0.3)':'rgba(80,160,230,0.25)';
+  ctx.shadowBlur=home?12:6;
+  ctx.fill(); ctx.restore();
+
+  // 中圈
+  ctx.beginPath(); ctx.arc(px,py,home?6:3.5,0,Math.PI*2);
+  ctx.fillStyle=home?'rgba(235,190,115,0.4)':'rgba(130,190,245,0.3)'; ctx.fill();
+
+  // 核心亮点
+  ctx.beginPath(); ctx.arc(px,py,home?3:2,0,Math.PI*2);
+  ctx.fillStyle=home?'rgba(250,220,150,0.95)':'rgba(190,225,255,0.9)'; ctx.fill();
+
+  // 脉冲波纹
+  if(home){
+    const rp=(t*0.3)%1;
+    ctx.beginPath(); ctx.arc(px,py,5+rp*22,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(230,190,110,${0.25*(1-rp)})`; ctx.lineWidth=1; ctx.stroke();
+  }
+}
+
+function drawLabels(){
+  ctx.save(); ctx.textAlign='center';
+  const big=new Set(['wuhan','moscow','spb','guangzhou','hongkong','dunhuang','lanzhou']);
+
+  // 标签偏移表
+  const offsets = {
+    shenzhen:[22,4], hongkong:[26,4], shantou:[-22,4], chaozhou:[-24,-8],
+    quanzhou:[22,-4], ulanqab:[0,-12], datong:[-20,3], wuwei:[0,-12],
+    spb:[24,-5], xining:[0,-12], zhangye:[0,-12], wuhan:[0,18],
+    moscow:[0,16], guangzhou:[0,16], fuzhou:[20,4],
+  };
+
+  Object.entries(cityLabels).forEach(([key,label])=>{
+    const[px,py]=project(...cities[key]);
+    if(px<-50||px>W+50||py<-50||py>H+50) return;
+
+    const isBig=big.has(key), isHome=key==='wuhan';
+    ctx.font=`${isBig?13:11}px "Noto Serif SC",serif`;
+    ctx.fillStyle=isHome?'rgb(235,200,135)':'rgb(200,220,245)';
+
+    const off=offsets[key]||[0,isBig?16:13];
+    ctx.fillText(label, px+off[0], py+off[1]);
+  });
+  ctx.restore();
+}
+
+// ── 主循环 ──
+function draw(ts){
+  time=ts*0.001;
+
+  // 平滑插值到目标视图
+  const ease = 0.06;
+  vCx += (targetCx - vCx) * ease;
+  vCy += (targetCy - vCy) * ease;
+  vScale += (targetScale - vScale) * ease;
+
+  ctx.clearRect(0,0,W,H);
+  drawMap(time);
+  trips.forEach(trip=>{for(let i=0;i<trip.cities.length-1;i++)drawRoute(trip.cities[i],trip.cities[i+1],time,trip.color);});
+  Object.keys(cities).forEach(c=>drawCity(c,time));
+  drawLabels();
+  requestAnimationFrame(draw);
+}
+
+addEventListener('resize', resize);
+resize();
+requestAnimationFrame(draw);
+</script>
+
+</body>
+</html>

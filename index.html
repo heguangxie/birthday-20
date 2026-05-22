@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>淌水而行</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400&family=Zhi+Mang+Xing&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #08090e;
+    color: #d8d4cf;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+  }
+
+  .page {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  #mapCanvas {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+  }
+
+  .atmosphere {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+  }
+
+  .atmosphere.glow {
+    background:
+      radial-gradient(
+        ellipse 55% 45% at 52% 55%,
+        rgba(60, 100, 150, 0.07) 0%,
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 40% 35% at 35% 60%,
+        rgba(160, 120, 70, 0.035) 0%,
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 30% 40% at 70% 45%,
+        rgba(140, 90, 60, 0.025) 0%,
+        transparent 60%
+      );
+  }
+
+  .atmosphere.vignette {
+    background: radial-gradient(
+      ellipse 75% 70% at 50% 50%,
+      transparent 25%,
+      rgba(4, 4, 8, 0.75) 100%
+    );
+    z-index: 4;
+  }
+
+  .atmosphere.grain {
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+    opacity: 0.025;
+    z-index: 6;
+  }
+
+  .content {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+    margin-top: -8vh;
+  }
+
+  .title-main {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 600;
+    font-size: clamp(3rem, 7vw, 5rem);
+    letter-spacing: 0.04em;
+    color: rgba(225, 220, 210, 0.92);
+    opacity: 0;
+    animation: fadeIn 2s ease-out 0.4s forwards;
+  }
+
+  .title-dates {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: clamp(1rem, 2.2vw, 1.35rem);
+    letter-spacing: 0.12em;
+    color: rgba(180, 175, 165, 0.6);
+    margin-top: 0.8rem;
+    opacity: 0;
+    animation: fadeIn 1.8s ease-out 1.2s forwards;
+  }
+
+  .title-cn {
+    font-family: 'Zhi Mang Xing', cursive;
+    font-weight: 400;
+    font-size: clamp(1.6rem, 3.5vw, 2.2rem);
+    letter-spacing: 0.25em;
+    color: rgba(215, 210, 200, 0.85);
+    margin-top: 2.5rem;
+    opacity: 0;
+    animation: fadeIn 2.2s ease-out 2.0s forwards;
+  }
+
+  @keyframes fadeIn {
+    0% {
+      opacity: 0;
+      transform: translateY(12px);
+      filter: blur(2px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
+  }
+
+  .particle {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    animation: drift linear infinite;
+  }
+  .particle.cool { background: rgba(130, 170, 210, 0.25); }
+  .particle.warm { background: rgba(210, 170, 110, 0.2); }
+
+  @keyframes drift {
+    0% { transform: translateY(0) translateX(0); opacity: 0; }
+    8% { opacity: 0.6; }
+    92% { opacity: 0.6; }
+    100% { transform: translateY(-100vh) translateX(var(--dx)); opacity: 0; }
+  }
+
+  /* 加载提示 */
+  #loadingHint {
+    position: fixed;
+    bottom: 2rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 0.9rem;
+    color: rgba(130, 170, 210, 0.4);
+    z-index: 20;
+    transition: opacity 1s;
+  }
+
+  /* ── 底部目录导航 ── */
+  .nav-menu {
+    position: fixed;
+    bottom: 2.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+    opacity: 0;
+    animation: fadeIn 2s ease-out 3.5s forwards;
+  }
+  .nav-menu a {
+    text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    transition: all 0.4s ease;
+    opacity: 0.55;
+  }
+  .nav-menu a:hover { opacity: 1; }
+  .nav-menu a .cn {
+    font-family: 'Noto Serif SC', serif;
+    font-weight: 300;
+    font-size: 1rem;
+    letter-spacing: 0.15em;
+    color: rgba(210, 205, 195, 0.9);
+    transition: color 0.4s;
+  }
+  .nav-menu a .en {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    color: rgba(150, 170, 195, 0.5);
+  }
+  .nav-menu a:hover .cn { color: rgba(200, 185, 160, 1); }
+  .nav-sep {
+    width: 1px;
+    height: 24px;
+    background: rgba(150, 170, 200, 0.15);
+  }
+  /* 首页手写图 */
+  .handwriting-home {
+    position: relative;
+    z-index: 10;
+    display: block;
+    max-width: min(520px, 70vw);
+    margin-top: 4vh;
+    opacity: 0;
+    animation: fadeIn 2.5s ease-out 3s forwards;
+    transform: rotate(0);
+  }
+
+  @keyframes arrowBob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(5px); }
+  }
+</style>
+</head>
+<body>
+
+<div class="page">
+  <canvas id="mapCanvas"></canvas>
+  <div class="atmosphere glow"></div>
+  <div class="atmosphere vignette"></div>
+  <div class="atmosphere grain"></div>
+
+  <div id="particles"></div>
+
+  <div class="content">
+    <div class="title-main">20 years old.</div>
+    <div class="title-dates">2025. 5. 22 &nbsp;~&nbsp; 2026. 5. 22</div>
+    <div class="title-cn">淌水而行，在弱冠之年。</div>
+    <img class="handwriting-home" src="assets/handwriting-sandstorm.png"
+         alt="狂舞的砂砾会在我身上雕刻出什么样的痕迹 六月的风息携我去哪一片海洋">
+  </div>
+</div>
+
+<nav class="nav-menu">
+  <a href="essay.html">
+    <span class="cn">散文</span>
+    <span class="en">essay</span>
+  </a>
+  <div class="nav-sep"></div>
+  <a href="books.html">
+    <span class="cn">书</span>
+    <span class="en">books</span>
+  </a>
+  <div class="nav-sep"></div>
+  <a href="places.html">
+    <span class="cn">地方</span>
+    <span class="en">places</span>
+  </a>
+  <div class="nav-sep"></div>
+  <a href="skills.html">
+    <span class="cn">技能</span>
+    <span class="en">skills</span>
+  </a>
+</nav>
+
+<div id="loadingHint">loading map...</div>
+
+<script>
+// ── Particles ──
+!function(){
+  const c = document.getElementById('particles');
+  for(let i = 0; i < 20; i++){
+    const p = document.createElement('div');
+    p.className = 'particle ' + (Math.random() < 0.3 ? 'warm' : 'cool');
+    const s = 1 + Math.random() * 1.5;
+    Object.assign(p.style, {
+      width: s+'px', height: s+'px',
+      left: Math.random()*100+'%',
+      bottom: -Math.random()*30+'%',
+      animationDuration: (10+Math.random()*15)+'s',
+      animationDelay: (Math.random()*10)+'s',
+    });
+    p.style.setProperty('--dx', (Math.random()*50-25)+'px');
+    c.appendChild(p);
+  }
+}();
+
+// ── World Map with real GeoJSON outlines ──
+!async function(){
+  const canvas = document.getElementById('mapCanvas');
+  const ctx = canvas.getContext('2d');
+  const hint = document.getElementById('loadingHint');
+  let W, H;
+
+  // 城市坐标 [lon, lat]
+  const cities = {
+    wuhan:     [114.30, 30.59],
+    moscow:    [37.62, 55.75],
+    hohhot:    [111.75, 40.84],
+    guangzhou: [113.26, 23.13],
+  };
+
+  const routes = [
+    ['wuhan', 'moscow'],
+    ['wuhan', 'hohhot'],
+    ['wuhan', 'guangzhou'],
+  ];
+
+  // 加载 TopoJSON 世界地图数据
+  let geoFeatures = null;
+  try {
+    const resp = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+    const topo = await resp.json();
+
+    // 手动解码 TopoJSON → GeoJSON（不依赖 topojson-client 库）
+    const obj = topo.objects.countries;
+    const arcs = topo.arcs;
+    const tf = topo.transform;
+
+    // 解码 delta-encoded arcs → 绝对坐标
+    const decodedArcs = arcs.map(arc => {
+      let x = 0, y = 0;
+      return arc.map(([dx, dy]) => {
+        x += dx; y += dy;
+        return [
+          x * tf.scale[0] + tf.translate[0],
+          y * tf.scale[1] + tf.translate[1]
+        ];
+      });
+    });
+
+    // 根据 arc index 取环
+    function decodeRing(indices) {
+      const coords = [];
+      indices.forEach(idx => {
+        let arc;
+        if (idx >= 0) {
+          arc = decodedArcs[idx].slice();
+        } else {
+          arc = decodedArcs[~idx].slice().reverse();
+        }
+        // 去掉第一个点避免重复（除了第一段）
+        if (coords.length > 0) arc = arc.slice(1);
+        coords.push(...arc);
+      });
+      return coords;
+    }
+
+    // 解码 geometry
+    function decodeGeometry(geom) {
+      if (geom.type === 'Polygon') {
+        return { type: 'Polygon', coordinates: geom.arcs.map(decodeRing) };
+      } else if (geom.type === 'MultiPolygon') {
+        return {
+          type: 'MultiPolygon',
+          coordinates: geom.arcs.map(polygon => polygon.map(decodeRing))
+        };
+      }
+      return null;
+    }
+
+    // 把所有国家解码出来
+    geoFeatures = obj.geometries
+      .map(g => decodeGeometry(g))
+      .filter(Boolean);
+
+    hint.style.opacity = '0';
+    setTimeout(() => hint.remove(), 1000);
+  } catch(e) {
+    console.error('地图数据加载失败:', e);
+    hint.textContent = 'map data unavailable';
+  }
+
+  // Mercator 投影：经纬度 → 屏幕坐标
+  function project(lon, lat) {
+    const mapW = W * 0.84;
+    const mapH = H * 0.72;
+    const offX = (W - mapW) / 2;
+    const offY = (H - mapH) / 2 + H * 0.06;
+    const x = offX + ((lon + 180) / 360) * mapW;
+    const latRad = lat * Math.PI / 180;
+    const mercN = Math.log(Math.tan(Math.PI / 4 + latRad / 2));
+    const y = offY + (0.5 - mercN / (2.6 * Math.PI)) * mapH * 1.8;
+    return [x, y];
+  }
+
+  let time = 0;
+
+  function resize() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+
+  // 画一个 polygon ring
+  function drawRing(ring) {
+    if (ring.length < 2) return;
+    const [sx, sy] = project(ring[0][0], ring[0][1]);
+    ctx.moveTo(sx, sy);
+    for (let i = 1; i < ring.length; i++) {
+      const [px, py] = project(ring[i][0], ring[i][1]);
+      ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+
+  // 绘制所有国家轮廓（发光效果）
+  function drawMap(t) {
+    if (!geoFeatures) return;
+
+    // 微弱呼吸脉动
+    const pulse = 0.85 + Math.sin(t * 0.3) * 0.15;
+
+    // 第一层：宽模糊辉光
+    ctx.save();
+    ctx.beginPath();
+    geoFeatures.forEach(geo => {
+      if (geo.type === 'Polygon') {
+        geo.coordinates.forEach(drawRing);
+      } else if (geo.type === 'MultiPolygon') {
+        geo.coordinates.forEach(poly => poly.forEach(drawRing));
+      }
+    });
+    ctx.strokeStyle = `rgba(40, 100, 180, ${0.12 * pulse})`;
+    ctx.lineWidth = 2.5;
+    ctx.shadowColor = 'rgba(60, 140, 220, 0.5)';
+    ctx.shadowBlur = 15;
+    ctx.stroke();
+    ctx.restore();
+
+    // 第二层：中等辉光
+    ctx.save();
+    ctx.beginPath();
+    geoFeatures.forEach(geo => {
+      if (geo.type === 'Polygon') {
+        geo.coordinates.forEach(drawRing);
+      } else if (geo.type === 'MultiPolygon') {
+        geo.coordinates.forEach(poly => poly.forEach(drawRing));
+      }
+    });
+    ctx.strokeStyle = `rgba(60, 130, 200, ${0.2 * pulse})`;
+    ctx.lineWidth = 1.2;
+    ctx.shadowColor = 'rgba(80, 160, 240, 0.35)';
+    ctx.shadowBlur = 6;
+    ctx.stroke();
+    ctx.restore();
+
+    // 第三层：清晰亮线
+    ctx.save();
+    ctx.beginPath();
+    geoFeatures.forEach(geo => {
+      if (geo.type === 'Polygon') {
+        geo.coordinates.forEach(drawRing);
+      } else if (geo.type === 'MultiPolygon') {
+        geo.coordinates.forEach(poly => poly.forEach(drawRing));
+      }
+    });
+    ctx.strokeStyle = `rgba(100, 180, 240, ${0.35 * pulse})`;
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 航线弧线
+  function drawRoute(from, to, t) {
+    const [x1, y1] = project(...cities[from]);
+    const [x2, y2] = project(...cities[to]);
+
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const bulge = dist * 0.15;
+    const angle = Math.atan2(y2 - y1, x2 - x1) - Math.PI / 2;
+    const cx = mx + Math.cos(angle) * bulge;
+    const cy = my + Math.sin(angle) * bulge;
+
+    // 虚线航线
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2, y2);
+    ctx.strokeStyle = 'rgba(130, 180, 230, 0.15)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 6]);
+    ctx.lineDashOffset = -t * 8;
+    ctx.stroke();
+    ctx.restore();
+
+    // 辉光航线
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo(cx, cy, x2, y2);
+    ctx.strokeStyle = 'rgba(80, 150, 220, 0.06)';
+    ctx.lineWidth = 5;
+    ctx.shadowColor = 'rgba(80, 160, 240, 0.15)';
+    ctx.shadowBlur = 8;
+    ctx.stroke();
+    ctx.restore();
+
+    // 城市节点（武汉用暖色，其余用冷色）
+    [from, to].forEach(name => {
+      const [lo, la] = cities[name];
+      const [px, py] = project(lo, la);
+      const warm = (name === 'wuhan');
+
+      ctx.beginPath();
+      ctx.arc(px, py, 8, 0, Math.PI * 2);
+      ctx.fillStyle = warm ? 'rgba(200, 150, 80, 0.08)' : 'rgba(60, 140, 220, 0.06)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.fillStyle = warm ? 'rgba(220, 175, 100, 0.2)' : 'rgba(100, 170, 230, 0.15)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(px, py, 2, 0, Math.PI * 2);
+      ctx.fillStyle = warm ? 'rgba(240, 200, 130, 0.75)' : 'rgba(160, 210, 250, 0.7)';
+      ctx.fill();
+
+      const ripple = (t * 0.5) % 1;
+      ctx.beginPath();
+      ctx.arc(px, py, 3 + ripple * 12, 0, Math.PI * 2);
+      ctx.strokeStyle = warm
+        ? `rgba(220, 170, 90, ${0.2 * (1 - ripple)})`
+        : `rgba(100, 180, 240, ${0.2 * (1 - ripple)})`;
+      ctx.lineWidth = 0.5;
+      ctx.stroke();
+    });
+  }
+
+  // 城市名称标注
+  function drawCityLabels() {
+    ctx.save();
+    ctx.font = '11px "Noto Serif SC", serif';
+    ctx.textAlign = 'center';
+
+    const labels = {
+      wuhan: '武汉',
+      moscow: '莫斯科',
+      hohhot: '呼和浩特',
+      guangzhou: '广州',
+    };
+
+    Object.entries(labels).forEach(([key, name]) => {
+      const [px, py] = project(...cities[key]);
+      ctx.fillStyle = 'rgba(140, 185, 230, 0.45)';
+      ctx.fillText(name, px, py + 18);
+    });
+    ctx.restore();
+  }
+
+  function draw(ts) {
+    time = ts * 0.001;
+    ctx.clearRect(0, 0, W, H);
+
+    // 地图轮廓
+    drawMap(time);
+
+    // 航线
+    routes.forEach(([a, b]) => drawRoute(a, b, time));
+
+    // 城市标注
+    drawCityLabels();
+
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(draw);
+}();
+</script>
+
+</body>
+</html>
